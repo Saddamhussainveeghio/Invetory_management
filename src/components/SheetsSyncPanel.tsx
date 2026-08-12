@@ -9,6 +9,7 @@ interface SheetsSyncPanelProps {
   inventoryCount: number;
   disposals?: any[];
   onLocalDataImport?: (newDb: any) => void;
+  isAuthenticated?: boolean;
 }
 
 export default function SheetsSyncPanel({
@@ -18,6 +19,7 @@ export default function SheetsSyncPanel({
   inventoryCount,
   disposals = [],
   onLocalDataImport,
+  isAuthenticated = false,
 }: SheetsSyncPanelProps) {
   const [spreadsheetId, setSpreadsheetId] = useState(config.spreadsheetId || "");
   const [apiKey, setApiKey] = useState(config.apiKey || "");
@@ -34,6 +36,14 @@ export default function SheetsSyncPanel({
   const handleImportCSV = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!isAuthenticated) {
+      setMessage({
+        type: "error",
+        text: "Access Denied: Authentication required to import data. Please log in at the top of the Home page first.",
+      });
+      return;
+    }
 
     setImporting(true);
     setMessage(null);

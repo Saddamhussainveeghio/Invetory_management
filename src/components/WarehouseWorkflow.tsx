@@ -27,6 +27,7 @@ interface WarehouseWorkflowProps {
   inventory: InventoryItem[];
   onAddInventoryItem?: (item: Partial<InventoryItem>) => void;
   showToast?: (type: "success" | "error" | "info", message: string) => void;
+  isAuthenticated?: boolean;
 }
 
 const STORAGE_KEY = "raza_warehouse_processing_entries_v1";
@@ -79,7 +80,8 @@ const INITIAL_DEMO_ENTRIES: WarehouseProcessingEntry[] = [
 export const WarehouseWorkflow: React.FC<WarehouseWorkflowProps> = ({
   suppliers,
   inventory,
-  showToast
+  showToast,
+  isAuthenticated = false
 }) => {
   const [entries, setEntries] = useState<WarehouseProcessingEntry[]>(() => {
     try {
@@ -134,6 +136,14 @@ export const WarehouseWorkflow: React.FC<WarehouseWorkflowProps> = ({
   // Handle Form Submission for New Daily Unpacked Entry
   const handleCreateEntry = (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!isAuthenticated) {
+      if (showToast) {
+        showToast("error", "Access Denied: Authentication required to log daily unpacked bags.");
+      }
+      return;
+    }
+
     if (!isAllocationValid) {
       if (showToast) {
         showToast("error", `Allocation total (${currentAllocatedPcs} pcs) must match Unpacked Bags total (${totalCalculatedPcs} pcs @ 400 pcs/bag).`);
@@ -187,6 +197,14 @@ export const WarehouseWorkflow: React.FC<WarehouseWorkflowProps> = ({
   // Handle Recording Yield from Mending / Washing / Alteration
   const handleSaveYield = (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!isAuthenticated) {
+      if (showToast) {
+        showToast("error", "Access Denied: Authentication required to record warehouse yields.");
+      }
+      return;
+    }
+
     if (!selectedEntryForYield) return;
 
     const inProcessTotal = selectedEntryForYield.rafooPcs + selectedEntryForYield.washPcs + selectedEntryForYield.altrPcs;

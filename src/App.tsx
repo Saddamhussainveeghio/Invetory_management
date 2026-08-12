@@ -28,7 +28,12 @@ import {
   X,
   Trash2,
   Sparkles,
-  Layers
+  Layers,
+  Lock,
+  KeyRound,
+  LogOut,
+  LogIn,
+  ShieldAlert
 } from "lucide-react";
 import { InventoryItem, PurchaseEntry, SaleEntry, Supplier, Customer, SheetConfig, UserRole, DisposalEntry } from "./types";
 import MetricCard from "./components/MetricCard";
@@ -41,9 +46,85 @@ import AIPredictiveAlerts from "./components/AIPredictiveAlerts";
 import { WarehouseWorkflow } from "./components/WarehouseWorkflow";
 
 
+const AUTH_USERNAME = "BBA Capstone";
+const AUTH_PASSWORD = "BUS12345";
+
 export default function App() {
-  // Authentication & Roles
-  const [role, setRole] = useState<UserRole>(UserRole.ADMIN);
+  // Authentication & Background Security Control State
+  const [authUser, setAuthUser] = useState<string | null>(() => {
+    return localStorage.getItem("raza_erp_auth_user");
+  });
+  const isAuthenticated = authUser === AUTH_USERNAME;
+
+  const [role, setRole] = useState<UserRole>(() => {
+    return localStorage.getItem("raza_erp_auth_user") === AUTH_USERNAME
+      ? UserRole.ADMIN
+      : UserRole.EMPLOYEE;
+  });
+
+  // Login Form Inputs & Error State
+  const [loginUsername, setLoginUsername] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  const handleLoginSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setLoginError(null);
+
+    const trimmedUser = loginUsername.trim();
+    const trimmedPass = loginPassword.trim();
+
+    if (!trimmedUser || !trimmedPass) {
+      setLoginError("Please enter both Username and Password.");
+      showToast("warning", "Username and Password are required.");
+      return false;
+    }
+
+    if (
+      trimmedUser.toLowerCase() === AUTH_USERNAME.toLowerCase() &&
+      trimmedPass === AUTH_PASSWORD
+    ) {
+      setAuthUser(AUTH_USERNAME);
+      setRole(UserRole.ADMIN);
+      localStorage.setItem("raza_erp_auth_user", AUTH_USERNAME);
+      setLoginUsername("");
+      setLoginPassword("");
+      setLoginError(null);
+      showToast(
+        "success",
+        `Welcome! You are now logged in and authorized to make entries and changes.`
+      );
+      return true;
+    } else {
+      const errMsg = `Access Denied: Invalid Username or Password.`;
+      setLoginError(errMsg);
+      showToast("warning", "Access Denied: Invalid credentials.");
+      return false;
+    }
+  };
+
+  const handleLogout = () => {
+    setAuthUser(null);
+    setRole(UserRole.EMPLOYEE);
+    localStorage.removeItem("raza_erp_auth_user");
+    setLoginUsername("");
+    setLoginPassword("");
+    setLoginError(null);
+    showToast("info", "Logged out. App is now in Read-Only view mode.");
+  };
+
+  // Helper guard to block unauthorized entries across the web app
+  const ensureAuthorized = (): boolean => {
+    if (!isAuthenticated) {
+      showToast(
+        "warning",
+        `🔒 Access Denied: Authentication required. Please log in to make entries or changes.`
+      );
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return false;
+    }
+    return true;
+  };
 
   // Core Data State
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -217,6 +298,8 @@ export default function App() {
   // Submit purchase lot
   const handleAddPurchase = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ensureAuthorized()) return;
+
     if (!purchaseMaster.supplier) {
       showToast("warning", "Supplier Name is required");
       return;
@@ -285,6 +368,7 @@ export default function App() {
 
   // Quick action edit item quantity
   const handleQuickUpdateQuantity = async (productId: string, currentAvailable: number, change: number) => {
+    if (!ensureAuthorized()) return;
     const newQty = Math.max(0, currentAvailable + change);
     try {
       const response = await fetch(`/api/inventory/${productId}`, {
@@ -304,6 +388,7 @@ export default function App() {
 
   // Confirm and record garment disposal
   const handleConfirmDisposal = async (reason: string) => {
+    if (!ensureAuthorized()) return;
     if (!itemToDispose) return;
     try {
       const response = await fetch(`/api/inventory/${itemToDispose.productId}`, {
@@ -333,6 +418,7 @@ export default function App() {
   // Add contact methods
   const handleAddSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ensureAuthorized()) return;
     try {
       const response = await fetch("/api/suppliers", {
         method: "POST",
@@ -351,6 +437,7 @@ export default function App() {
 
   const handleAddCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ensureAuthorized()) return;
     try {
       const response = await fetch("/api/customers", {
         method: "POST",
@@ -643,27 +730,51 @@ export default function App() {
           </div>
 
           {/* Desktop Right Header Controls */}
-          <div className="hidden lg:flex items-center gap-4">
-            <div className="flex items-center gap-2 bg-zinc-50 border border-zinc-200 px-3 py-1.5 rounded-lg text-xs">
-              <UserCheck className="h-4 w-4 text-zinc-500" />
-              <span className="text-zinc-400 font-medium font-mono">Role:</span>
-              <select
-                value={role}
-                onChange={(e) => {
-                  setRole(e.target.value as UserRole);
-                  showToast("info", `Switched layout view to: ${e.target.value}`);
-                }}
-                className="bg-transparent text-zinc-900 font-bold font-sans border-none focus:outline-hidden cursor-pointer"
-              >
-                <option value={UserRole.ADMIN} className="text-zinc-800 bg-white">Admin (Full Board)</option>
-                <option value={UserRole.EMPLOYEE} className="text-zinc-800 bg-white">Employee (Restricted)</option>
-              </select>
-            </div>
+          <div className="hidden lg:flex items-center gap-3">
+            {isAuthenticated ? (
+              <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs">
+                <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                <span className="font-bold text-emerald-900 font-mono text-[11px]">Authorized User</span>
+                <span className="bg-emerald-200/60 text-emerald-800 text-[9px] font-bold px-1.5 py-0.5 rounded font-mono uppercase">Full Access</span>
+                <button
+                  onClick={handleLogout}
+                  className="ml-1 text-zinc-500 hover:text-rose-600 transition-colors cursor-pointer text-[10px] font-bold uppercase tracking-wider underline font-mono"
+                  title="Log out"
+                >
+                  Logout
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleLoginSubmit} className="flex items-center gap-2 bg-amber-50/80 border border-amber-200/80 px-2.5 py-1 rounded-xl">
+                <Lock className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                <input
+                  type="text"
+                  placeholder="Username"
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  className="w-28 px-2 py-0.5 bg-white border border-amber-200 text-zinc-900 text-[11px] rounded font-medium focus:outline-hidden focus:border-indigo-600"
+                />
+                <input
+                  type="password"
+                  placeholder="Password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className="w-24 px-2 py-0.5 bg-white border border-amber-200 text-zinc-900 text-[11px] rounded font-medium focus:outline-hidden focus:border-indigo-600"
+                />
+                <button
+                  type="submit"
+                  className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded text-[10px] uppercase font-mono tracking-wider cursor-pointer shadow-xs flex items-center gap-1"
+                >
+                  <LogIn className="h-3 w-3" />
+                  <span>Login</span>
+                </button>
+              </form>
+            )}
 
             <button
               onClick={handleSheetsSync}
               disabled={!sheetConfig.spreadsheetId || !sheetConfig.apiKey}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-950 hover:bg-zinc-850 disabled:opacity-50 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors font-mono"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-950 hover:bg-zinc-850 disabled:opacity-50 text-white rounded-xl text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors font-mono"
             >
               <RotateCcw className="h-3 w-3" /> Live Sheets Sync
             </button>
@@ -852,21 +963,37 @@ export default function App() {
             {/* Bottom Drawer Control Panel */}
             <div className="pt-6 border-t border-zinc-100 space-y-4">
               <div className="space-y-1">
-                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider">Current User Role</span>
-                <div className="flex items-center gap-2 bg-zinc-50 border border-zinc-200 px-3 py-2 rounded-lg text-xs">
-                  <UserCheck className="h-4 w-4 text-zinc-500" />
-                  <select
-                    value={role}
-                    onChange={(e) => {
-                      setRole(e.target.value as UserRole);
-                      showToast("info", `Switched layout view to: ${e.target.value}`);
-                    }}
-                    className="bg-transparent text-zinc-900 font-bold font-sans border-none focus:outline-hidden cursor-pointer w-full"
-                  >
-                    <option value={UserRole.ADMIN}>Admin (Full Board)</option>
-                    <option value={UserRole.EMPLOYEE}>Employee (Restricted)</option>
-                  </select>
-                </div>
+                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider">Authentication Status</span>
+                {isAuthenticated ? (
+                  <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl text-xs">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <div>
+                        <p className="font-bold text-emerald-950 font-mono text-[11px]">Authorized User</p>
+                        <p className="text-[9px] text-emerald-700 font-mono uppercase font-bold">Full Access</p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => {
+                        handleLogout();
+                        setIsMobileMenuOpen(false);
+                      }}
+                      className="px-2 py-1 bg-white border border-emerald-200 text-rose-700 hover:bg-rose-50 rounded text-[10px] font-bold uppercase font-mono cursor-pointer"
+                    >
+                      Logout
+                    </button>
+                  </div>
+                ) : (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
+                    <div className="flex items-center gap-1.5 text-amber-800 text-xs font-bold font-sans">
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>Read-Only Mode</span>
+                    </div>
+                    <p className="text-[10px] text-amber-700">
+                      Log in using the form at the top of the Home page to enable entries.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <button
@@ -1013,6 +1140,105 @@ export default function App() {
               {activeTab === "dashboard" && (
                 <div className="space-y-6 animate-fade-in">
                   
+                  {/* HOME TOP LOGIN FORM & AUTHENTICATION BANNER */}
+                  <div className="bg-white border border-indigo-100/90 rounded-2xl p-5 shadow-[0_8px_30px_rgba(99,102,241,0.06)] space-y-4">
+                    {!isAuthenticated ? (
+                      <div className="space-y-4">
+                        <div className="flex items-start sm:items-center gap-3 pb-3 border-b border-zinc-100">
+                          <div className="p-2.5 bg-amber-500/10 border border-amber-500/20 text-amber-700 rounded-xl shrink-0">
+                            <Lock className="h-5 w-5" />
+                          </div>
+                          <div>
+                            <h2 className="text-sm font-black uppercase tracking-wider text-zinc-950 font-sans flex flex-wrap items-center gap-2">
+                              System Authorization &amp; Login Form
+                              <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-amber-100 text-amber-800 uppercase">
+                                Read-Only Active
+                              </span>
+                            </h2>
+                            <p className="text-xs text-zinc-500 mt-0.5">
+                              Authentication Required: Please enter your credentials below to enable full entry and editing privileges across the web app.
+                            </p>
+                          </div>
+                        </div>
+
+                        {loginError && (
+                          <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2 font-medium">
+                            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                            <span>{loginError}</span>
+                          </div>
+                        )}
+
+                        {/* Login Form */}
+                        <form onSubmit={handleLoginSubmit} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                          <div>
+                            <label className="block text-[10px] font-mono font-bold text-zinc-600 uppercase mb-1">
+                              Username
+                            </label>
+                            <input
+                              type="text"
+                              value={loginUsername}
+                              onChange={(e) => setLoginUsername(e.target.value)}
+                              placeholder="Enter Username"
+                              className="w-full px-3.5 py-2 text-xs bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-hidden focus:border-indigo-600 font-sans font-medium text-zinc-900"
+                              required
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-mono font-bold text-zinc-600 uppercase mb-1">
+                              Password
+                            </label>
+                            <input
+                              type="password"
+                              value={loginPassword}
+                              onChange={(e) => setLoginPassword(e.target.value)}
+                              placeholder="Enter Password"
+                              className="w-full px-3.5 py-2 text-xs bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-hidden focus:border-indigo-600 font-sans font-medium text-zinc-900"
+                              required
+                            />
+                          </div>
+
+                          <div>
+                            <button
+                              type="submit"
+                              className="w-full px-4 py-2 bg-gradient-to-r from-indigo-600 via-indigo-700 to-violet-700 hover:from-indigo-700 hover:to-violet-800 text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-md shadow-indigo-100 flex items-center justify-center gap-2"
+                            >
+                              <KeyRound className="h-4 w-4" />
+                              <span>Login</span>
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl shrink-0">
+                            <ShieldCheck className="h-5 w-5" />
+                          </div>
+                          <div>
+                            <h2 className="text-sm font-black uppercase tracking-wider text-zinc-950 font-sans flex items-center gap-2">
+                              Authenticated User
+                              <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-100 text-emerald-800 uppercase">
+                                Full Entry Authorization Active
+                              </span>
+                            </h2>
+                            <p className="text-xs text-zinc-500">
+                              You have full authority to record purchase lots, sales invoices, log daily unpacked bags, process yields, and modify settings.
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={handleLogout}
+                          className="px-3.5 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 rounded-xl text-xs font-bold font-mono uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+                        >
+                          <LogOut className="h-3.5 w-3.5 text-zinc-600" />
+                          <span>Logout (Exit Edit Access)</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Executive Metric Cards */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <MetricCard
@@ -1682,6 +1908,7 @@ export default function App() {
                     suppliers={suppliers}
                     inventory={inventory}
                     showToast={showToast}
+                    isAuthenticated={isAuthenticated}
                   />
                 </div>
               )}
@@ -1817,11 +2044,15 @@ export default function App() {
                 <div className="animate-fade-in">
                   <SheetsSyncPanel
                     config={sheetConfig}
-                    onConfigSaved={(newConfig) => setSheetConfig(newConfig)}
+                    onConfigSaved={(newConfig) => {
+                      if (!ensureAuthorized()) return;
+                      setSheetConfig(newConfig);
+                    }}
                     onSyncTriggered={handleSheetsSync}
                     inventoryCount={processedInventory.length}
                     disposals={disposals}
                     onLocalDataImport={(newDb) => {
+                      if (!ensureAuthorized()) return;
                       setInventory(newDb.inventory || []);
                       setPurchases(newDb.purchases || []);
                       setSales(newDb.sales || []);
@@ -1833,6 +2064,7 @@ export default function App() {
                       }
                       showToast("success", "Ledger updated from imported CSV! Ratios updated.");
                     }}
+                    isAuthenticated={isAuthenticated}
                   />
                 </div>
               )}
@@ -2015,6 +2247,7 @@ export default function App() {
           showToast("success", "Sales recorded. Available stock quantities adjusted.");
           fetchAllData();
         }}
+        isAuthenticated={isAuthenticated}
       />
 
       {/* Garment Disposal confirmation popup */}

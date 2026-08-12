@@ -8,6 +8,7 @@ interface InvoiceModalProps {
   inventory: InventoryItem[];
   customers: Customer[];
   onSaleSuccess: () => void;
+  isAuthenticated?: boolean;
 }
 
 interface InvoiceItemInput {
@@ -25,6 +26,7 @@ export default function InvoiceModal({
   inventory,
   customers,
   onSaleSuccess,
+  isAuthenticated = false,
 }: InvoiceModalProps) {
   // Form fields
   const [customerName, setCustomerName] = useState("");
@@ -82,6 +84,11 @@ export default function InvoiceModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!isAuthenticated) {
+      setError("Access Denied: Authentication required to record sales. Please log in first.");
+      return;
+    }
 
     if (!customerName) {
       setError("Please fill out the Customer Name.");
