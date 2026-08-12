@@ -1,0 +1,6 @@
+{
+  "name": "Raza & Co Inventory Management & AI Decision Support System",
+  "description": "AI-powered ERP and decision support system for Raza & Co, specializing in export-rejected garments with real-time Google Sheets synchronization and dynamic analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
